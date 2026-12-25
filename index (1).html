@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>پیتاج</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#0a0f1c;color:#eef0f6;font-family:Tahoma,sans-serif;line-height:1.8}
+main{max-width:520px;margin:auto;padding:20px}
+h1{color:#cba14c;margin:0 0 8px}
+input,button{box-sizing:border-box;width:100%;font:inherit;border-radius:14px;padding:12px;margin:6px 0}
+input{background:#121a2d;color:inherit;border:1px solid #33405f}
+button{background:#cba14c;color:#111;border:0;font-weight:bold}
+.card{background:#121a2d;border-radius:18px;padding:14px;margin:10px 0}
+.card b{display:block}
+#msg{color:#ff8a80}
+</style></head><body><main>
+<h1>پیتاج</h1><div id="msg"></div>
+<section id="login">
+<input id="phone" inputmode="tel" placeholder="شماره موبایل">
+<input id="pw" type="password" placeholder="رمز">
+<button id="go">ورود</button>
+</section>
+<section id="app" hidden><h3 id="title"></h3><div id="list"></div>
+<button id="reload">تازه‌سازی</button><button id="out">خروج</button></section>
+</main><script>
+const URL_="https://exkbgtepavlaplphhtbg.supabase.co", KEY="sb_publishable_tj96jhHXa-WJx3boqBrz6w_-GdOL5Ix";
+const $=id=>document.getElementById(id);
+let session=null;
+try{session=JSON.parse(sessionStorage.getItem("pt"))}catch(e){}
+const latin=s=>s.replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).trim();
+async function api(path,body){
+  const h={apikey:KEY,"Content-Type":"application/json"};
+  if(session)h.Authorization="Bearer "+session.token;
+  const r=await fetch(URL_+path,{method:body?"POST":"GET",headers:h,body:body?JSON.stringify(body):undefined});
+  const data=await r.json().catch(()=>null);
+  if(!r.ok){const e=new Error((data&&(data.msg||data.message||data.error_description))||"خطای "+r.status);e.status=r.status;throw e}
+  return data;
+}
+function save(s){session=s;try{s?sessionStorage.setItem("pt",JSON.stringify(s)):sessionStorage.removeItem("pt")}catch(e){}}
+function view(){$("login").hidden=!!session;$("app").hidden=!session}
+function line(card,tag,text){const e=document.createElement(tag);e.textContent=text;card.appendChild(e)}
+async function load(){
+  view(); if(!session)return;
+  $("msg").textContent=""; $("list").textContent="در حال دریافت…";
+  try{
+    const p=await api("/rest/v1/profiles?id=eq."+session.uid+"&select=role,display_name");
+    if(!p.length){$("list").textContent="";$("msg").textContent="پروفایل این حساب کامل نیست؛ اول در برنامه کامل کنید.";return}
+    const employer=p[0].role==="employer";
+    $("title").textContent=(p[0].display_name||"")+" — "+(employer?"درخواست‌های من":"کارهای باز");
+    const jobs=await api("/rest/v1/job_requests?status=eq.open&expires_at=gt."+new Date().toISOString()+(employer?"&employer_id=eq."+session.uid:"")+"&order=created_at.desc&select=*,specialties(name)");
+    $("list").textContent=jobs.length?"":"فعلاً موردی نیست.";
+    for(const j of jobs){
+      const c=document.createElement("div");c.className="card";
+      line(c,"b",j.title||(j.specialties&&j.specialties.name)||"کار");
+      line(c,"div",j.area||"");
+      const kind={hourly:"ساعتی",daily:"روزانه"}[j.wage_type];
+      line(c,"div",kind&&j.wage?"دستمزد "+kind+": "+Number(j.wage).toLocaleString("fa-IR")+" تومان":"دستمزد: توافقی");
+      $("list").appendChild(c);
+    }
+  }catch(e){
+    if(e.status===401){save(null);view();$("msg").textContent="دوباره وارد شوید."}
+    else{$("list").textContent="";$("msg").textContent="اتصال برقرار نشد: "+e.message}
+  }
+}
+$("go").onclick=async()=>{
+  $("msg").textContent="";$("go").disabled=true;
+  try{
+    const d=await api("/auth/v1/token?grant_type=password",{email:latin($("phone").value)+"@peytaj.app",password:$("pw").value});
+    save({token:d.access_token,uid:d.user.id});$("pw").value="";await load();
+  }catch(e){$("msg").textContent=e.status===400?"شماره یا رمز نادرست است.":"اتصال برقرار نشد: "+e.message}
+  $("go").disabled=false;
+};
+$("reload").onclick=load;
+$("out").onclick=()=>{save(null);$("list").textContent="";view()};
+load();
+</script></body></html>
