@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>مدیریت پیتاج</title>
+<style>
+:root{--ink:#070B16;--navy:#0E1830;--navy2:#15233F;--line:#22314D;--gold:#C9A24B;--hi:#E6CB84;--text:#EDF0F6;--muted:#93A0B8;--bad:#E5736B}
+*{box-sizing:border-box;margin:0}
+body{background:var(--ink);color:var(--text);font:15px/1.8 Vazirmatn,Tahoma,system-ui,sans-serif;padding:env(safe-area-inset-top) 16px 60px}
+.wrap{max-width:720px;margin:0 auto}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 0}
+h1{font-size:20px;color:var(--hi)}h2{font-size:16px;color:var(--hi);margin:6px 0}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{min-height:42px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--navy2);cursor:pointer;font-weight:700}
+.btn.small{min-height:36px;padding:0 12px;font-size:13.5px}
+.gold{background:linear-gradient(180deg,var(--hi),var(--gold));color:#1A1405;border-color:transparent}
+.in{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--navy);padding:8px 12px;margin:4px 0 10px}
+.in:focus{outline:2px solid var(--gold)}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 0 12px}
+.tabs button{flex:none;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--navy);color:var(--muted);cursor:pointer}
+.tabs button[aria-pressed=true]{color:var(--hi);border-color:var(--gold)}
+.c{border:1px solid var(--line);background:var(--navy);border-radius:16px;padding:12px 16px;margin:10px 0;overflow-wrap:anywhere}
+.c b{display:block;color:var(--hi);margin-bottom:4px}
+.c div{color:var(--muted);font-size:14px}.c div span{color:var(--text)}.c a{color:var(--hi)}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.err{color:var(--bad);min-height:24px}
+label.k{display:block;font-size:14px;font-weight:700}
+.ck{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px}.ck label{border:1px solid var(--line);border-radius:999px;padding:4px 12px}
+#login{max-width:360px;margin:20vh auto 0}
+#toast{position:fixed;inset-inline:16px;bottom:20px;background:var(--gold);color:#1A1405;font-weight:700;text-align:center;border-radius:12px;padding:10px;opacity:0;pointer-events:none;transition:.2s}
+#toast.on{opacity:1}
+[hidden]{display:none!important}
+</style></head><body><div class="wrap">
+<section id="login"><h1>ورود به مدیریت پیتاج</h1>
+<input class="in" id="phone" inputmode="tel" placeholder="شماره موبایل مدیر"><input class="in" id="pw" type="password" placeholder="رمز عبور">
+<button class="btn gold" id="go" style="width:100%">ورود</button></section>
+<section id="mfa" hidden><h1>تأیید دومرحله‌ای</h1><div id="setup"></div>
+<input class="in" id="code" inputmode="numeric" maxlength="6" placeholder="کد ۶ رقمی"><button class="btn gold" id="verify" style="width:100%">تأیید</button></section>
+<section id="app" hidden><header><h1>مدیریت پیتاج</h1><button class="btn small" id="out">خروج</button></header>
+<nav class="tabs" id="tabs"></nav><input class="in" id="q" placeholder="جستجو با نام یا شماره" hidden><div id="list"></div></section>
+<p class="err" id="err" role="alert"></p></div>
+<script>
+"use strict";
+const URL_="https://exkbgtepavlaplphhtbg.supabase.co",KEY="sb_publishable_tj96jhHXa-WJx3boqBrz6w_-GdOL5Ix";
+const $=id=>document.getElementById(id);
+let token=null,factor=null,tab="stats";
+const latin=s=>s.replace(/[۰-۹]/g,d=>"۰۱۲۳۴۵۶۷۸۹".indexOf(d)).replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).trim();
+async function api(path,body,method){
+  const h={apikey:KEY,"Content-Type":"application/json"};if(token)h.Authorization="Bearer "+token;
+  const r=await fetch(URL_+path,{method:method||(body?"POST":"GET"),headers:h,body:body?JSON.stringify(body):undefined});
+  const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch(e){}
+  if(!r.ok){const m=(d&&(d.message||d.msg||d.error_description))||("خطای "+r.status);
+    throw new Error(/not allowed|permission denied/.test(m)?"این حساب اجازه‌ی مدیریت ندارد.":/mfa required/.test(m)?"تأیید دومرحله‌ای لازم است.":m)}
+  return d;
+}
+const rpc=(n,a)=>api("/rest/v1/rpc/"+n,a||{});
+function el(tag,text,cls){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e}
+function show(id){for(const s of ["login","mfa","app"])$(s).hidden=s!==id;$("err").textContent=""}
+const run=fn=>async()=>{$("err").textContent="";try{await fn()}catch(e){$("err").textContent=e.message}};
+$("go").onclick=run(async()=>{
+  token=null;const d=await api("/auth/v1/token?grant_type=password",{email:latin($("phone").value)+"@peytaj.app",password:$("pw").value});
+  token=d.access_token;$("pw").value="";
+  const all=(await api("/auth/v1/user")).factors||[];
+  let f=all.find(x=>x.status==="verified");
+  $("setup").textContent="";
+  if(!f){
+    for(const x of all)await api("/auth/v1/factors/"+x.id,null,"DELETE");
+    f=await api("/auth/v1/factors",{factor_type:"totp",friendly_name:"peytaj-admin"});
+    $("setup").append(el("p","بار اول: این کلید را در برنامه Google Authenticator اضافه کن، بعد کدی که نشان می‌دهد را وارد کن."),el("div",f.totp.secret,"c"));
+    const b=el("button","کپی کلید","btn small");b.onclick=()=>navigator.clipboard.writeText(f.totp.secret);$("setup").append(b);
+    const q=el("img");q.alt="QR";q.style.cssText="display:block;width:200px;background:#fff;margin:10px 0";
+    q.src=f.totp.qr_code.startsWith("data:")?f.totp.qr_code:"data:image/svg+xml;charset=utf-8,"+encodeURIComponent(f.totp.qr_code);$("setup").append(q);
+  }
+  factor=f.id;show("mfa");
+});
+$("verify").onclick=run(async()=>{
+  const c=await api("/auth/v1/factors/"+factor+"/challenge",{});
+  const d=await api("/auth/v1/factors/"+factor+"/verify",{challenge_id:c.id,code:latin($("code").value)});
+  token=d.access_token;$("code").value="";show("app");await open("stats");
+});
+$("out").onclick=()=>{token=null;$("list").textContent="";show("login")};
+const TABS=[["stats","آمار"],["users","کاربران"],["log","لاگ"]];
+for(const [k,t] of TABS){const b=el("button",t);b.dataset.k=k;b.onclick=run(()=>open(k));$("tabs").append(b)}
+let timer;$("q").oninput=()=>{clearTimeout(timer);timer=setTimeout(run(users),400)};
+function card(title,lines){const c=el("div",undefined,"c");c.append(el("b",title));for(const l of lines)if(l)c.append(el("div",l));return c}
+async function open(k){
+  tab=k;[...$("tabs").children].forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k)));
+  $("q").hidden=k!=="users";$("list").textContent="در حال دریافت…";
+  if(k==="users")return users();
+  if(k==="stats"){const s=await rpc("admin_overview");$("list").textContent="";
+    const L={users_total:"کل کاربران",workers:"کارجوها",employers:"کارفرماها",new_7d:"ثبت‌نام ۷ روز اخیر",jobs_open:"آگهی‌های باز",jobs_total:"کل آگهی‌ها",restricted_now:"کاربران محدود",blocked_devices:"دستگاه‌های مسدود",assignments:"همکاری‌ها"};
+    for(const [key,v] of Object.entries(s))$("list").append(card(L[key]||key,[typeof v==="object"&&v?Object.entries(v).map(x=>x[0]+": "+x[1]).join("، ")||"۰":Number(v).toLocaleString("fa-IR")]));return}
+  const rows=await rpc("admin_audit_list",{p_limit:50});$("list").textContent=rows.length?"":"موردی ثبت نشده است.";
+  for(const r of rows)$("list").append(card(r.action==="restrict"?"محدودسازی":r.action==="unrestrict"?"رفع محدودیت":r.action,[r.target_name,r.reason,new Date(r.created_at).toLocaleString("fa-IR")]));
+}
+async function users(){
+  const rows=await rpc("admin_search_users",{p_q:latin($("q").value)});if(tab!=="users")return;
+  $("list").textContent=rows.length?"":"کاربری پیدا نشد.";
+  for(const u of rows){
+    const c=card(u.display_name||"بدون نام",[(u.role==="employer"?"کارفرما":"کارجو")+" · "+(u.phone||""),"امتیاز "+(u.rating_count?u.rating_avg+" ("+u.rating_count+" نظر)":"ندارد")+" · کار انجام‌شده "+u.jobs_done,u.restricted?"⛔ محدود شده":""]);
+    const row=el("div",undefined,"row");
+    const b=el("button",u.restricted?"رفع محدودیت":"مسدود کردن","btn small");
+    b.onclick=run(async()=>{
+      const reason=el("input",undefined,"in");reason.placeholder="دلیل (حداقل ۳ حرف)";
+      const days=el("input",undefined,"in");days.placeholder="چند روز؟ خالی = دائمی";days.inputMode="numeric";
+      const ok=el("button","تأیید","btn small gold");
+      ok.onclick=run(async()=>{
+        if(u.restricted)await rpc("admin_unrestrict",{p_user:u.user_id,p_reason:reason.value});
+        else{const n=parseInt(latin(days.value),10);if(days.value.trim()&&!(n>0))throw new Error("تعداد روز نادرست است.");
+          await rpc("admin_restrict",{p_user:u.user_id,p_kind:n>0?"suspension":"ban",p_reason:reason.value,p_days:n>0?n:null,p_block_devices:false})}
+        await users();
+      });
+      b.replaceWith(reason);reason.after(...(u.restricted?[ok]:[days,ok]));
+    });
+    row.append(b);c.append(row);$("list").append(c);
+  }
+}
+</script></body></html>
