@@ -47,7 +47,7 @@ async function api(path,body,method){
   const r=await fetch(URL_+path,{method:method||(body?"POST":"GET"),headers:h,body:body?JSON.stringify(body):undefined});
   const t=await r.text();let d=null;try{d=t?JSON.parse(t):null}catch(e){}
   if(!r.ok){const m=(d&&(d.message||d.msg||d.error_description))||("خطای "+r.status);
-    throw new Error(/not allowed|permission denied/.test(m)?"این حساب اجازه‌ی مدیریت ندارد.":/mfa required/.test(m)?"تأیید دومرحله‌ای لازم است.":m)}
+    throw new Error(/history/.test(m)?"این کاربر سابقه دارد و حذف نمی‌شود؛ مسدودش کن.":/phone does not match/.test(m)?"شماره با حساب یکی نیست.":/not allowed|permission denied/.test(m)?"این حساب اجازه‌ی مدیریت ندارد.":/mfa required/.test(m)?"تأیید دومرحله‌ای لازم است.":m)}
   return d;
 }
 const rpc=(n,a)=>api("/rest/v1/rpc/"+n,a||{});
@@ -76,22 +76,89 @@ $("verify").onclick=run(async()=>{
   token=d.access_token;$("code").value="";show("app");await open("stats");
 });
 $("out").onclick=()=>{token=null;$("list").textContent="";show("login")};
-const TABS=[["stats","آمار"],["users","کاربران"],["log","لاگ"]];
+const TABS=[["stats","آمار"],["users","کاربران"],["employer","کارفرماها"],["worker","نیروها"],["jobs","درخواست‌ها"],["links","ارتباط‌ها"],["specialties","تخصص‌ها"],["settings","تنظیمات"],["reports","گزارش‌ها"],["posts","مطالب"],["log","لاگ"]];
 for(const [k,t] of TABS){const b=el("button",t);b.dataset.k=k;b.onclick=run(()=>open(k));$("tabs").append(b)}
 let timer;$("q").oninput=()=>{clearTimeout(timer);timer=setTimeout(run(users),400)};
 function card(title,lines){const c=el("div",undefined,"c");c.append(el("b",title));for(const l of lines)if(l)c.append(el("div",l));return c}
 async function open(k){
   tab=k;[...$("tabs").children].forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.k===k)));
   $("q").hidden=k!=="users";$("list").textContent="در حال دریافت…";
-  if(k==="users")return users();
+  if(k==="users"||k==="employer"||k==="worker")return users();
+  if(k==="posts")return posts();
+  if(!["stats","log"].includes(k))return listing(k);
   if(k==="stats"){const s=await rpc("admin_overview");$("list").textContent="";
     const L={users_total:"کل کاربران",workers:"کارجوها",employers:"کارفرماها",new_7d:"ثبت‌نام ۷ روز اخیر",jobs_open:"آگهی‌های باز",jobs_total:"کل آگهی‌ها",restricted_now:"کاربران محدود",blocked_devices:"دستگاه‌های مسدود",assignments:"همکاری‌ها"};
     for(const [key,v] of Object.entries(s))$("list").append(card(L[key]||key,[typeof v==="object"&&v?Object.entries(v).map(x=>x[0]+": "+x[1]).join("، ")||"۰":Number(v).toLocaleString("fa-IR")]));return}
   const rows=await rpc("admin_audit_list",{p_limit:50});$("list").textContent=rows.length?"":"موردی ثبت نشده است.";
   for(const r of rows)$("list").append(card(r.action==="restrict"?"محدودسازی":r.action==="unrestrict"?"رفع محدودیت":r.action,[r.target_name,r.reason,new Date(r.created_at).toLocaleString("fa-IR")]));
 }
+const ST={accepted:"پذیرفته",working:"در حال کار",waiting_confirmation:"منتظر تأیید",completed:"تمام‌شده",cancelled:"لغو",open:"باز",full:"تکمیل",closed:"بسته"};
+const date=d=>d?new Date(d).toLocaleString("fa-IR"):"";
+function action(c,label,name,id,value,confirmText){
+  const b=el("button",label,"btn small");
+  b.onclick=run(async()=>{
+    if(confirmText&&b.textContent!==confirmText){b.textContent=confirmText;return}
+    await rpc("admin_act",{p_action:name,p_id:id,p_value:value?value():null});await listing(tab)});
+  const row=el("div",undefined,"row");row.append(b);c.append(row);
+}
+async function listing(k){
+  const rows=await rpc("admin_list",{p_kind:k});if(tab!==k)return;
+  const list=$("list");list.textContent=rows.length?"":"موردی نیست.";
+  if(k==="specialties"){const c=card("تخصص تازه",[]),i=el("input",undefined,"in");i.placeholder="نام تخصص";c.append(i);action(c,"افزودن","add_specialty","",()=>i.value);list.prepend(c)}
+  for(const x of rows){let c;
+    if(k==="jobs"){c=card(x.title||"کار",[(ST[x.status]||x.status)+(x.status!=="closed"&&new Date(x.expires_at)<new Date()?" · منقضی":""),"کارفرما: "+(x.employer||""),x.area,x.wage_amount?Number(x.wage_amount).toLocaleString("fa-IR")+" تومان":"توافقی","نیرو: "+x.workers,date(x.created_at)]);
+      if(x.status!=="closed")action(c,"بستن آگهی","close_job",x.id,null,"برای بستن دوباره بزن")}
+    else if(k==="links")c=card(x.title||"کار",[ST[x.state]||x.state,"کارفرما: "+(x.employer||""),"نیرو: "+(x.worker||""),date(x.created_at)]);
+    else if(k==="specialties"){c=card(x.name,[x.active?"فعال":"غیرفعال"]);action(c,x.active?"غیرفعال کن":"فعال کن","toggle_specialty",String(x.id))}
+    else if(k==="settings"){c=card(x.key,[]);const i=el("input",undefined,"in");i.value=x.value;i.dir="ltr";c.append(i);action(c,"ذخیره","set_setting",x.key,()=>latin(i.value),"مطمئنی؟ دوباره بزن")}
+    else c=card("گزارش از "+(x.reporter||"کاربر"),Object.entries(x.data).filter(e=>e[1]!==null&&!/id$/.test(e[0])).map(e=>e[0]+": "+e[1]));
+    list.append(c);
+  }
+}
+async function account(id){
+  const d=await rpc("admin_user",{p_id:id}),p=d.profile||{},list=$("list");list.textContent="";$("q").hidden=true;
+  const back=el("button","بازگشت","btn small");back.onclick=run(()=>open(tab));list.append(back);
+  const input=(c,label,value,type)=>{const i=el("input",undefined,"in");i.value=value||"";i.type=type||"text";c.append(el("div",label),i);return i};
+  const select=(c,label,opts,value)=>{const i=el("select",undefined,"in");for(const [v,t] of opts){const o=el("option",t);o.value=v;i.append(o)}i.value=value;c.append(el("div",label),i);return i};
+  const button=(c,label,fn,confirmText)=>{const b=el("button",label,"btn small gold");b.onclick=run(async()=>{if(confirmText&&b.textContent!==confirmText){b.textContent=confirmText;return}await fn()});c.append(b)};
+  const done=text=>{$("err").textContent=text};
+  const e=card("ویرایش",[d.phone]);
+  const name=input(e,"نام",p.display_name),role=select(e,"نقش",[["worker","کارجو"],["employer","کارفرما"]],p.role);
+  const spec=select(e,"تخصص",[["","ندارد"],...(d.specialties||[]).map(x=>[String(x.id),x.name])],p.specialty_id?String(p.specialty_id):"");
+  const ready=select(e,"آماده‌به‌کار",[["1","بله"],["0","خیر"]],p.ready?"1":"0");
+  button(e,"ذخیره",async()=>{await rpc("admin_edit_user",{p_id:id,p_name:name.value,p_role:role.value,p_specialty:spec.value,p_ready:ready.value==="1"});done("ذخیره شد")});
+  const w=card("رمز جدید",["کاربر از همه‌ی دستگاه‌ها خارج می‌شود."]),pw=input(w,"رمز (حداقل ۶ نویسه)","");pw.autocomplete="off";
+  button(w,"تعیین رمز",async()=>{await rpc("admin_set_password",{p_id:id,p_password:latin(pw.value)});pw.value="";done("رمز عوض شد")},"مطمئنی؟ دوباره بزن");
+  const h=card("سوابق",[...d.jobs.map(x=>"آگهی: "+x.title+" · "+(ST[x.status]||x.status)+" · "+date(x.at)),...d.work.map(x=>"کار: "+x.title+" · "+(ST[x.state]||x.state)+" · "+date(x.at))]);
+  if(!d.jobs.length&&!d.work.length)h.append(el("div","سابقه‌ای ندارد."));
+  const x=card("حذف کامل حساب",["برگشت ندارد. برای تأیید شماره‌ی کاربر را بنویس."]),conf=input(x,"شماره کاربر","");
+  button(x,"حذف حساب",async()=>{await rpc("admin_delete_user",{p_id:id,p_phone:latin(conf.value)});await open(tab)},"برای حذف دوباره بزن");
+  list.append(e,w,h,x);
+}
+function shrink(file){return new Promise((ok,no)=>{const u=URL.createObjectURL(file),img=new Image();
+  img.onload=()=>{const k=Math.min(1,900/img.width),c=el("canvas");c.width=img.width*k;c.height=img.height*k;c.getContext("2d").drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(u);
+    const d=c.toDataURL("image/jpeg",.75);d.length>400000?no(new Error("عکس خیلی بزرگ است.")):ok(d)};
+  img.onerror=()=>no(new Error("عکس خوانده نشد."));img.src=u})}
+async function posts(){
+  const rows=await rpc("admin_posts");if(tab!=="posts")return;const list=$("list");list.textContent="";
+  const form=post=>{const c=card(post.id?"ویرایش مطلب":"مطلب تازه",[]);
+    const t=el("input",undefined,"in");t.placeholder="عنوان";t.value=post.title||"";
+    const b=el("textarea",undefined,"in");b.placeholder="متن مطلب";b.rows=6;b.value=post.body||"";
+    const f=el("input",undefined,"in");f.type="file";f.accept="image/*";c.append(t,b,f);
+    const save=(label,pub)=>{const btn=el("button",label,"btn small gold");btn.onclick=run(async()=>{
+      btn.disabled=true;
+      try{const image=f.files&&f.files[0]?await shrink(f.files[0]):post.image||null;
+        await rpc("admin_post_save",{p_id:post.id||null,p_title:t.value,p_body:b.value,p_image:image,p_published:pub});await posts()}
+      finally{btn.disabled=false}});c.append(btn)};
+    save("انتشار",true);save("پیش‌نویس",false);
+    if(post.id){const del=el("button","حذف","btn small");del.onclick=run(async()=>{if(del.textContent==="حذف"){del.textContent="برای حذف دوباره بزن";return}await rpc("admin_post_delete",{p_id:post.id});await posts()});c.append(del)}
+    return c};
+  list.append(form({}));
+  for(const p of rows){const c=card(p.title,[p.published?"منتشرشده":"پیش‌نویس",date(p.created_at)]);
+    const e=el("button","ویرایش","btn small");e.onclick=()=>{c.replaceWith(form(p))};c.append(e);list.append(c)}
+}
 async function users(){
-  const rows=await rpc("admin_search_users",{p_q:latin($("q").value)});if(tab!=="users")return;
+  const want=tab;const rows=want==="users"?await rpc("admin_search_users",{p_q:latin($("q").value)}):await rpc("admin_list",{p_kind:want});if(tab!==want)return;
   $("list").textContent=rows.length?"":"کاربری پیدا نشد.";
   for(const u of rows){
     const c=card(u.display_name||"بدون نام",[(u.role==="employer"?"کارفرما":"کارجو")+" · "+(u.phone||""),"امتیاز "+(u.rating_count?u.rating_avg+" ("+u.rating_count+" نظر)":"ندارد")+" · کار انجام‌شده "+u.jobs_done,u.restricted?"⛔ محدود شده":""]);
@@ -109,7 +176,8 @@ async function users(){
       });
       b.replaceWith(reason);reason.after(...(u.restricted?[ok]:[days,ok]));
     });
-    row.append(b);c.append(row);$("list").append(c);
+    const m=el("button","مدیریت حساب","btn small gold");m.onclick=run(()=>account(u.user_id));
+    row.append(m,b);c.append(row);$("list").append(c);
   }
 }
 </script></body></html>
