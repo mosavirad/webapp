@@ -218,7 +218,7 @@ async function saveProfile(b){
 async function jobs(mine){
   const rows=await sb("/rest/v1/job_requests?status=eq.open&expires_at=gt."+new Date().toISOString()+(mine?"&employer_id=eq."+uid():"")+"&order=created_at.desc&select=*,specialties(name)");
   let counts={};if(rows.length){try{(await rpc("job_counts",{p_ids:rows.map(r=>r.id)})).forEach(c=>counts[c.job_id]=c.accepted)}catch(e){}}
-  return rows.map(r=>({id:r.id,kind:"now",status:r.status,title:r.title,specialty:r.specialties&&r.specialties.name,specialty_id:r.specialty_id,area:r.area,
+  return rows.map(r=>({id:r.id,kind:"now",status:r.status,title:r.title,description:r.description,specialty:r.specialties&&r.specialties.name,specialty_id:r.specialty_id,area:r.area,
     wage:r.wage_amount,wage_type:r.wage_type,quota:r.required_workers||1,accepted:counts[r.id]||0}));
 }
 async function crew(kind){
@@ -229,7 +229,7 @@ async function crew(kind){
     try{o=(await rpc("counterpart_profile",{p_assignment_id:a.id}))[0]||{}}catch(e){}
     if(live){try{phone=await rpc("counterpart_phone",{p_id:a.id})}catch(e){}}
     const j=a.job_requests||{},emp=!!a.is_employer,name=o.display_name||"";
-    return {id:a.id,state:a.state,status:a.state==="completed"?"done":a.state==="cancelled"?"canceled":"active",kind:"now",title:j.title,area:j.area,wage:j.wage_amount,wage_type:j.wage_type,
+    return {id:a.id,state:a.state,status:a.state==="completed"?"done":a.state==="cancelled"?"canceled":"active",kind:"now",title:j.title,description:j.description,area:j.area,wage:j.wage_amount,wage_type:j.wage_type,
       created_at:a.created_at,employer_id:emp?uid():"other",employer_name:emp?"":name,jobseeker_name:emp?name:"",employer_phone:emp?"":phone,jobseeker_phone:emp?phone:"",
       employer_done_at:a.employer_done,jobseeker_done_at:a.worker_done,rated:a.i_rated||a.i_skipped,other_rating:o.rating_avg,other_rating_count:o.rating_count};
   }));
@@ -574,6 +574,7 @@ function liveCard(a, reserve) {
   return h("article", { class: "card " + a.kind },
     h("div", { class: "card-top" }, badge(a.kind, KIND[a.kind]), h("span", { class: "muted", text: a.area || "" })),
     h("h3", { text: a.title }),
+    a.description ? h("p", { text: "کار: " + a.description }) : null,
     reserve ? h("p", { class: "meta" }, h("span", {}, icon("clock", 16), fmtTime(a.scheduled_at))) : null,
     h("div", { class: "contact" }, h("div", { class: "avatar", text: (o.name || "؟")[0] }),
       h("div", { class: "info" }, h("b", { text: o.name || o.role }), h("small", { class: "muted", text: o.role + " · " + rateTxt(a.other_rating, a.other_rating_count) })),
@@ -592,6 +593,7 @@ function historyCard(a) {
     h("div", { class: "card-top" }, badge(a.status, STATUS[a.status] || a.status),
       h("span", { class: "muted", text: (emp ? a.jobseeker_name : a.employer_name) || "" })),
     h("h3", { text: a.title }),
+    a.description ? h("p", { text: "کار: " + a.description }) : null,
     h("p", { class: "meta" }, h("span", {}, icon("clock", 16), fmtTime(a.scheduled_at || a.created_at)), a.canceled_by ? h("span", { text: "لغو از طرف " + ({ employer: "کارفرما", jobseeker: "جویای کار", system: "سیستم" }[a.canceled_by] || "") }) : null),
     h("div", { class: "card-bottom" }, money(a.wage, a.wage_type)),
     a.status === "done" ? h("div", { class: "row" },
@@ -668,7 +670,7 @@ async function settingsView() {
       } })));
     const out = h("output", { text: fa(S.user.radius_km || 5) + " کیلومتر" });
     wrap.append(h("div", { class: "group" }, h("h3", { text: "تخصص من" }), h("div", { class: "pad" }, box)),
-      null);
+      "");
   }
   const row = (label, fn, cls = "") => h("button", { class: "rowb " + cls, onclick: fn }, h("span", { text: label }), icon("next", 18));
   wrap.append(h("div", { class: "group" }, h("h3", { text: "حساب" }),
@@ -763,6 +765,7 @@ function jobCard(r) {
     h("div", { class: "card-top" }, badge(r.kind, KIND[r.kind]),
       h("span", { class: "muted", text: (r.employer_name || "کارفرما") + " · " + rateTxt(r.employer_rating, r.employer_rating_count) })),
     h("h3", { text: r.title }),
+    r.description ? h("p", { text: "کار: " + r.description }) : null,
     r.specialty && r.specialty !== r.title ? h("p", { class: "muted", style: "font-size:13.5px", text: r.specialty }) : null,
     h("p", { class: "meta" },
       h("span", {}, icon("pin", 16), (r.area || "") + (r.distance_km != null ? "، " + fa(Math.round(r.distance_km * 10) / 10) + " کیلومتر" : "")),
@@ -840,6 +843,7 @@ function jobRow(j) {
     h("div", { class: "card-top" }, badge(j.status, STATUS[j.status] || j.status),
       h("span", { class: "muted", text: j.kind === "now" ? "همین الان" : fmtTime(j.scheduled_at) })),
     h("h3", { text: j.title }),
+    j.description ? h("p", { text: "کار: " + j.description }) : null,
     h("p", { class: "meta" }, h("span", {}, icon("pin", 16), j.area || ""), money(j.wage, j.wage_type)),
     h("div", { class: "bar" }, h("i", { style: `width:${Math.round(got / quota * 100)}%` })),
     h("p", { class: "meta", text: `${fa(got)} از ${fa(quota)} نفر قبول کرده‌اند` }),
