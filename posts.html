@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>مطالب پیتاج</title>
+<style>:root{color-scheme:dark}body{margin:0;background:#070b16;color:#eef0f6;font-family:Tahoma,sans-serif;line-height:2}main{max-width:620px;margin:auto;padding:20px}
+a{color:#cba14c}h1{color:#cba14c}article{background:#121a2d;border-radius:18px;padding:16px;margin:14px 0}article h2{margin:0;font-size:19px}
+img{max-width:100%;border-radius:12px}p{white-space:pre-wrap;overflow-wrap:anywhere}small{color:#9aa4bd}</style></head>
+<body><main><a href="index.html">صفحه‌ی اول</a><h1>مطالب و اطلاعیه‌ها</h1><div id="list">در حال دریافت…</div></main>
+<script>
+const list=document.getElementById("list");
+fetch("https://exkbgtepavlaplphhtbg.supabase.co/rest/v1/posts?published=eq.true&order=created_at.desc&limit=20",{headers:{apikey:"sb_publishable_tj96jhHXa-WJx3boqBrz6w_-GdOL5Ix"}})
+.then(r=>{if(!r.ok)throw 0;return r.json()}).then(rows=>{
+  list.textContent=rows.length?"":"هنوز مطلبی منتشر نشده.";
+  for(const p of rows){const a=document.createElement("article");
+    const add=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;a.append(e);return e};
+    add("h2",p.title);add("small",new Date(p.created_at).toLocaleDateString("fa-IR"));
+    if(p.image&&p.image.startsWith("data:image/jpeg;base64,")){const i=add("img","");i.src=p.image;i.alt=p.title}
+    add("p",p.body);list.append(a)}
+}).catch(()=>{list.textContent="دریافت مطالب ممکن نشد."});
+</script></body></html>
