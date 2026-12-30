@@ -492,14 +492,7 @@ async function boot() {
   }
   renderAuth("phone");
 }
-function splash() {
-  show("splash");
-  let done = false;
-  const go = () => { if (!done) { done = true; boot(); } };
-  setTimeout(go, 2600);
-  $("#splash").addEventListener("click", go);
-}
-splash();
+boot();
 
 
 /* بخش مشترک کارگر و کارفرما: قالب، تب‌ها، اکیپ، رزروها، سوابق، تنظیمات. */
