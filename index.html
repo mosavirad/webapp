@@ -1,7 +1,25 @@
 <!doctype html>
-<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>پیتاج | اتصال کارجو و کارفرما</title><meta name="description" content="پیتاج: اتصال سریع کارجو و کارفرما. پیدا کردن کارگر، استادکار و متخصص و ثبت درخواست کار.">
-<style>:root{color-scheme:dark}body{margin:0;background:#070b16;color:#eef0f6;font-family:Tahoma,sans-serif;text-align:center;line-height:2}
-main{max-width:420px;margin:auto;padding:15vh 24px}h1{color:#cba14c;font-size:42px;margin:0}
-a{display:block;margin:14px 0;padding:12px;border-radius:16px;border:1px solid #cba14c;color:#cba14c;text-decoration:none;font-weight:bold}a.main{background:#cba14c;color:#111}</style></head>
-<body><main><h1>پیتاج</h1><p>از پی تا تاج<br>اتصال سریع کارجو و کارفرما</p>
-<a class="main" href="app.html">ورود و ثبت‌نام</a><a href="peytaj.apk" download>دانلود برنامه‌ی اندروید</a><a href="posts.html">مطالب و اطلاعیه‌ها</a></main></body></html>
+<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>پیتاج | کارهای باز، اتصال کارجو و کارفرما</title>
+<meta name="description" content="پیتاج: کارهای باز امروز برای کارگر، استادکار و متخصص. ثبت درخواست کار و اتصال سریع کارجو و کارفرما.">
+<style>:root{color-scheme:dark}body{margin:0;background:#070b16;color:#eef0f6;font-family:Tahoma,sans-serif;line-height:1.9}
+main{max-width:520px;margin:auto;padding:28px 18px}header{text-align:center}h1{color:#cba14c;font-size:38px;margin:0}h2{font-size:20px;margin:26px 0 8px}
+a{display:block;text-align:center;margin:10px 0;padding:11px;border-radius:14px;border:1px solid #cba14c;color:#cba14c;text-decoration:none;font-weight:bold}a.main{background:#cba14c;color:#111}
+article{background:#121a2d;border-radius:18px;padding:14px;margin:12px 0}article b{display:block;font-size:17px}article p{margin:2px 0;overflow-wrap:anywhere}.w{color:#eed28a}small{color:#9aa4bd}</style></head>
+<body><main><header><h1>پیتاج</h1><p>از پی تا تاج<br>اتصال سریع کارجو و کارفرما</p></header>
+<a class="main" href="app.html">ثبت درخواست کار</a><a href="peytaj.apk" download>دانلود برنامه‌ی اندروید</a><a href="posts.html">مطالب و اطلاعیه‌ها</a>
+<h2>کارهای باز</h2><div id="jobs">در حال دریافت…</div></main>
+<script>
+const box=document.getElementById("jobs");
+fetch("https://exkbgtepavlaplphhtbg.supabase.co/rest/v1/rpc/public_jobs",{method:"POST",headers:{apikey:"sb_publishable_tj96jhHXa-WJx3boqBrz6w_-GdOL5Ix","Content-Type":"application/json"},body:"{}"})
+.then(r=>{if(!r.ok)throw 0;return r.json()}).then(rows=>{
+  box.textContent=rows.length?"":"الان کار بازی ثبت نشده. بعداً سر بزن.";
+  for(const j of rows){const c=document.createElement("article");
+    const add=(tag,text,cls)=>{if(!text)return;const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;c.append(e);return e};
+    add("b",j.specialty||"کار");add("p",j.description?"کار: "+j.description:"");add("p",j.area?"محله: "+j.area:"");
+    const kind={daily:"روزانه",hourly:"ساعتی"}[j.wage_type];
+    add("p",kind&&j.wage?"دستمزد "+kind+": "+Number(j.wage).toLocaleString("fa-IR")+" تومان":"دستمزد: توافقی","w");
+    add("small",new Date(j.created_at).toLocaleDateString("fa-IR")+(j.workers>1?" · "+Number(j.workers).toLocaleString("fa-IR")+" نفر":""));
+    add("a","قبول این کار","main").href="app.html";box.append(c)}
+}).catch(()=>{box.textContent="دریافت کارها ممکن نشد.";});
+</script></body></html>
