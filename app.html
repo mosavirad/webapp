@@ -132,6 +132,19 @@ main{flex:1;overflow:auto;padding:6px 0 18px}
 </div>
 <script>
 "use strict";
+function searchBar(id) {
+  const box = document.createElement("div"), line = document.createElement("div"), fill = document.createElement("i"), text = document.createElement("small");
+  line.style.cssText = "height:5px;border-radius:3px;background:#2a3552;overflow:hidden;margin:6px 0 2px";
+  fill.style.cssText = "display:block;height:100%;width:0;background:#cba14c;transition:width 1s";
+  text.style.color = "#cba14c"; text.textContent = "در حال جستجوی کارجو…";
+  line.appendChild(fill); box.append(line, text);
+  rpc("job_search", { p_job: id }).then((r) => {
+    if (!r) return;
+    fill.style.width = Math.round(r.progress * 100) + "%";
+    text.textContent = r.ready ? "کارجوی آماده: " + r.ready.toLocaleString("fa-IR") + " · دیده‌اند: " + r.views.toLocaleString("fa-IR") : "فعلاً کارجوی آماده‌ای نیست؛ درخواستت باز می‌ماند";
+  }).catch(() => {});
+  return box;
+}
 function stageBar(step) {
   if (step === null) return null;
   const names = ["ثبت", "پذیرفته", "در حال کار", "منتظر تأیید", "تمام"], box = document.createElement("div"), line = document.createElement("div"), text = document.createElement("small");
@@ -258,6 +271,7 @@ async function api(path,opts={}){
   if(path==="/me/rating"){const p=await profile()||{};const n=p.rating_count||0,a=Number(p.rating_avg);return {count:n,avg:n>=3?[a,a,a]:null}}
   if(path==="/specialties")return {specialties:await sb("/rest/v1/specialties?select=id,name&order=id")};
   if(path.startsWith("/jobs/feed")){const all=await jobs(false),s=Number((path.split("specialty=")[1])||0),counts={};all.forEach(j=>counts[j.specialty_id]=(counts[j.specialty_id]||0)+1);
+    if(all.length)rpc("jobs_seen",{p_ids:all.map(j=>j.id)}).catch(()=>{});
     return {jobs:all.filter(j=>(!s||j.specialty_id===s)&&j.accepted<j.quota),counts,total:all.length}}
   if(path==="/jobs/mine")return {jobs:await jobs(true)};
   if(path==="/jobs"&&m==="POST"){const sp=(S.specialties.find(s=>s.id===b.specialty_id)||{}).name;
@@ -580,7 +594,6 @@ function liveCard(a, reserve) {
     h("div", { class: "card-top" }, badge(a.kind, KIND[a.kind]), h("span", { class: "muted", text: a.area || "" })),
     h("h3", { text: a.title }),
     a.description ? h("p", { text: "کار: " + a.description }) : null,
-    stageBar(stageOf(a.state)),
     reserve ? h("p", { class: "meta" }, h("span", {}, icon("clock", 16), fmtTime(a.scheduled_at))) : null,
     h("div", { class: "contact" }, h("div", { class: "avatar", text: (o.name || "؟")[0] }),
       h("div", { class: "info" }, h("b", { text: o.name || o.role }), h("small", { class: "muted", text: o.role + " · " + rateTxt(a.other_rating, a.other_rating_count) })),
@@ -600,7 +613,6 @@ function historyCard(a) {
       h("span", { class: "muted", text: (emp ? a.jobseeker_name : a.employer_name) || "" })),
     h("h3", { text: a.title }),
     a.description ? h("p", { text: "کار: " + a.description }) : null,
-    stageBar(stageOf(a.state)),
     h("p", { class: "meta" }, h("span", {}, icon("clock", 16), fmtTime(a.scheduled_at || a.created_at)), a.canceled_by ? h("span", { text: "لغو از طرف " + ({ employer: "کارفرما", jobseeker: "جویای کار", system: "سیستم" }[a.canceled_by] || "") }) : null),
     h("div", { class: "card-bottom" }, money(a.wage, a.wage_type)),
     a.status === "done" ? h("div", { class: "row" },
@@ -757,7 +769,7 @@ async function feedView() {
   }
   const cur = S.specialties.find((s) => s.id === F.specialty);
   const bar = cur ? h("div", { class: "chips", style: "margin-bottom:14px" }, h("button", { class: "chip", "aria-pressed": "true", text: "تخصص: " + cur.name + "  ✕", onclick: () => setSpecialty(null) })) : null;
-  const body = r.jobs.length ? h("div", { class: "list" }, r.jobs.map(jobCard)) : emptyState("فعلاً درخواستی نزدیکت نیست");
+  const body = r.jobs.length ? h("div", { class: "list" }, r.jobs.map(jobCard)) : emptyState("فعلاً درخواستی نیست");
   if (S.focusJob) setTimeout(() => { // رفتن مستقیم روی کاری که از سایت آمده
     const el = document.getElementById("job-" + S.focusJob);
     if (el) { el.scrollIntoView({ block: "center" }); el.style.outline = "2px solid var(--gold)"; }
@@ -851,7 +863,7 @@ function jobRow(j) {
       h("span", { class: "muted", text: j.kind === "now" ? "همین الان" : fmtTime(j.scheduled_at) })),
     h("h3", { text: j.title }),
     j.description ? h("p", { text: "کار: " + j.description }) : null,
-    stageBar(j.status === "open" ? (j.accepted > 0 ? 1 : 0) : null),
+    j.accepted === 0 ? searchBar(j.id) : null,
     h("p", { class: "meta" }, h("span", {}, icon("pin", 16), j.area || ""), money(j.wage, j.wage_type)),
     h("div", { class: "bar" }, h("i", { style: `width:${Math.round(got / quota * 100)}%` })),
     h("p", { class: "meta", text: `${fa(got)} از ${fa(quota)} نفر قبول کرده‌اند` }),
